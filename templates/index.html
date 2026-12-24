@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignSpeak — ASL Fingerspelling Recognition</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60;600&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================================
+   SignSpeak — design tokens
+   Unchanged from the existing product palette so the three new screens sit
+   inside the same visual system rather than beside it.
+   ========================================================================== */
+:root{
+  --bg:#14181A; --panel:#1E2528; --panel-2:#232B2E; --panel-3:#283134;
+  --text:#F2EFE9; --muted:#8B959A; --faint:#5C666A;
+  --line:#30393C; --line-soft:#262E31;
+  --amber:#E8A23D; --amber-dim:rgba(232,162,61,0.14);
+  --mint:#8FD9C4; --mint-dim:rgba(143,217,196,0.14);
+  --red:#EF6F5A; --red-dim:rgba(239,111,90,0.13);
+  --blue:#6FB4E8;
+  --radius:8px;
+  --font-ui:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  --font-display:'Source Serif 4',Georgia,'Times New Roman',serif;
+}
+*{box-sizing:border-box;}
+/* Must beat the display rules below: panels and the sheet start hidden. */
+[hidden]{display:none !important;}
+html,body{height:100%;}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:var(--font-ui); font-size:15px;
+  display:flex; flex-direction:column; min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,p{margin:0;}
+button{font-family:inherit;}
+
+/* ==========================================================================
+   Header — brand, mode switch, live indicator
+   ========================================================================== */
+header{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:20px; flex-wrap:wrap;
+  padding:14px 24px; border-bottom:1px solid var(--line);
+  flex-shrink:0; background:var(--bg);
+}
+.brand{display:flex; align-items:baseline; gap:10px; min-width:0;}
+.brand h1{font-size:17px; font-weight:600; letter-spacing:-0.01em;}
+.brand .sub{font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+@media (max-width:900px){ .brand .sub{display:none;} }
+
+.header-right{display:flex; align-items:center; gap:18px;}
+
+/* Mode switch: segmented control, not tabs — it changes what the whole
+   workspace does, so it reads as a control rather than navigation. */
+.modes{
+  display:flex; gap:2px; padding:3px;
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+}
+.modes button{
+  appearance:none; border:0; background:transparent; color:var(--muted);
+  font-size:13px; font-weight:500; padding:7px 15px; border-radius:6px;
+  cursor:pointer; display:flex; align-items:center; gap:7px;
+  transition:background .15s, color .15s;
+}
+.modes button:hover{color:var(--text);}
+.modes button[aria-pressed="true"]{background:var(--panel-3); color:var(--text);}
+.modes button[aria-pressed="true"] .dot{background:var(--amber);}
+.dot{width:6px; height:6px; border-radius:50%; background:var(--faint); transition:background .15s;}
+
+.live{display:flex; align-items:center; gap:7px; font-size:12.5px; color:var(--muted); white-space:nowrap;}
+.live i{width:7px; height:7px; border-radius:50%; background:var(--faint); flex-shrink:0;}
+.live.on{color:var(--text);}
+.live.on i{background:var(--mint); box-shadow:0 0 0 3px var(--mint-dim);}
+.live.warn i{background:var(--amber);}
+
+/* ==========================================================================
+   Shared primitives
+   ========================================================================== */
+.notice{
+  display:none; padding:11px 24px; font-size:13px; flex-shrink:0;
+  background:var(--red-dim); color:var(--red); border-bottom:1px solid var(--line);
+}
+.notice.show{display:block;}
+.notice.info{background:var(--amber-dim); color:var(--amber);}
+
+.label{font-size:11.5px; font-weight:500; letter-spacing:0.06em; text-transform:uppercase; color:var(--muted);}
+.hint{font-size:12.5px; color:var(--muted); line-height:1.6;}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);}
+
+.meter{height:6px; background:var(--line); border-radius:3px; overflow:hidden;}
+.meter i{display:block; height:100%; width:0%; background:var(--mint); border-radius:3px; transition:width .15s linear;}
+.meter.tall{height:10px;}
+.meter.amber i{background:var(--amber);}
+.meter.red i{background:var(--red);}
+
+.btn{
+  appearance:none; font-size:13px; font-weight:500; color:var(--text);
+  background:var(--panel); border:1px solid var(--line); border-radius:6px;
+  padding:9px 16px; cursor:pointer; transition:border-color .15s, background .15s, color .15s;
+}
+.btn:hover{border-color:var(--mint);}
+.btn:focus-visible{outline:2px solid var(--mint); outline-offset:2px;}
+.btn.primary{color:var(--amber); border-color:rgba(232,162,61,0.45);}
+.btn.primary:hover{background:var(--amber-dim);}
+.btn.ghost{background:transparent; color:var(--muted);}
+.btn.ghost:hover{color:var(--text);}
+.btn:disabled{opacity:.4; cursor:not-allowed; border-color:var(--line);}
+.btn-row{display:flex; gap:9px; flex-wrap:wrap;}
+
+kbd{
+  font-family:var(--font-ui); font-size:11px; color:var(--text);
+  background:var(--panel-2); border:1px solid var(--line);
+  border-bottom-width:2px; border-radius:4px; padding:2px 6px;
+}
+
+/* ==========================================================================
+   Main workspace — camera left (2/3), context sidebar right (1/3)
+   ========================================================================== */
+main{flex:1; display:flex; gap:1px; background:var(--line); min-height:0;}
+.stage{
+  flex:2; background:#0e1213; display:flex; align-items:center; justify-content:center;
+  min-height:380px; position:relative; overflow:hidden;
+}
+.stage img{max-width:100%; max-height:72vh; display:block;}
+.stage .placeholder{color:var(--muted); font-size:13.5px; text-align:center; padding:24px; line-height:1.6;}
+
+/* Target letter reminder floats over the feed during practice, because the
+   user must keep looking at their hand, not at the sidebar. */
+.stage-badge{
+  position:absolute; top:16px; left:16px; display:none;
+  align-items:center; gap:14px; padding:12px 18px;
+  background:rgba(20,24,26,0.86); border:1px solid var(--line);
+  border-radius:var(--radius); backdrop-filter:blur(6px);
+}
+.stage-badge.show{display:flex;}
+.stage-badge .k{font-size:11.5px; color:var(--muted); letter-spacing:0.06em; text-transform:uppercase;}
+.stage-badge .v{font-family:var(--font-display); font-size:44px; font-weight:600; color:var(--amber); line-height:0.9;}
+
+.sidebar{
+  flex:1; background:var(--panel); padding:20px; min-width:290px;
+  display:flex; flex-direction:column; gap:18px; overflow-y:auto;
+}
+.block{display:flex; flex-direction:column; gap:9px;}
+.block-head{display:flex; align-items:baseline; justify-content:space-between; gap:10px;}
+
+/* --- Recognized letter (caption mode) ----------------------------------- */
+.letter-stage{
+  background:var(--panel-2); border:1px solid var(--line); border-radius:var(--radius);
+  display:flex; align-items:center; justify-content:center; padding:30px 0; min-height:104px;
+}
+.letter-stage .ch{font-family:var(--font-display); font-size:80px; font-weight:600; color:var(--amber); line-height:1;}
+.letter-stage.idle .ch{color:var(--line);}
+.conf-row{display:flex; align-items:center; gap:10px;}
+.conf-row .pct{font-size:12.5px; font-weight:600; color:var(--mint); width:44px; flex-shrink:0;}
+.conf-row .meter{flex:1;}
+
+/* --- Top-3 candidate readout ------------------------------------------- */
+.candidates{display:flex; flex-direction:column; gap:7px;}
+.cand{
+  display:grid; grid-template-columns:26px 1fr 46px; align-items:center; gap:10px;
+  padding:7px 10px; background:var(--panel-2);
+  border:1px solid var(--line-soft); border-left:3px solid var(--line);
+  border-radius:6px; transition:border-color .15s, background .15s;
+}
+.cand.lead{border-left-color:var(--mint); background:var(--panel-3);}
+.cand .ch{font-family:var(--font-display); font-size:20px; font-weight:600; color:var(--text); text-align:center;}
+.cand.lead .ch{color:var(--mint);}
+.cand .bar{height:5px; background:var(--line); border-radius:3px; overflow:hidden;}
+.cand .bar i{display:block; height:100%; width:0%; background:var(--muted); border-radius:3px;}
+.cand.lead .bar i{background:var(--mint);}
+.cand .pct{font-size:12px; color:var(--muted); text-align:right; font-variant-numeric:tabular-nums;}
+
+.tips{border-top:1px solid var(--line); padding-top:15px;}
+.tips p{font-size:12.5px; color:var(--muted); line-height:1.65;}
+.tips .btn-row{margin-top:11px;}
+
+/* ==========================================================================
+   Caption bar — full width, identical placement in every mode
+   ========================================================================== */
+.caption-bar{
+  flex-shrink:0; background:var(--panel-2); border-top:1px solid var(--line);
+  padding:18px 24px 20px;
+}
+.caption-text{
+  font-family:var(--font-display); font-size:29px; font-weight:500; line-height:1.25;
+  min-height:38px; word-break:break-word; margin-top:9px;
+}
+.caption-text .preview{color:var(--amber); opacity:.5;}
+.caption-text .caret{color:var(--amber); font-size:24px;}
+.caption-text .empty{color:var(--faint); font-size:19px; font-family:var(--font-ui);}
+.caption-foot{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:14px; flex-wrap:wrap;}
+.controls{display:flex; gap:9px; flex-wrap:wrap;}
+
+/* ==========================================================================
+   Calibration mode
+   ========================================================================== */
+.calib-summary{display:flex; align-items:center; gap:14px;}
+.ring{
+  --pct:0; width:52px; height:52px; flex-shrink:0; border-radius:50%;
+  background:conic-gradient(var(--mint) calc(var(--pct) * 1%), var(--line) 0);
+  display:grid; place-items:center;
+}
+.ring::after{content:''; width:40px; height:40px; border-radius:50%; background:var(--panel);}
+.ring span{position:absolute; font-size:12px; font-weight:600; color:var(--text); font-variant-numeric:tabular-nums;}
+
+.target-letter{
+  font-family:var(--font-display); font-size:76px; font-weight:600; line-height:1;
+  color:var(--amber); text-align:center; padding:18px 0 14px;
+}
+.sample-dots{display:flex; flex-wrap:wrap; gap:4px; justify-content:center;}
+.sample-dots i{width:9px; height:9px; border-radius:50%; background:var(--line);}
+.sample-dots i.on{background:var(--mint);}
+
+/* Alphabet progress grid — the spine of the calibration flow */
+.alpha-grid{display:grid; grid-template-columns:repeat(6,1fr); gap:5px;}
+.alpha-grid .cell{
+  aspect-ratio:1; display:grid; place-items:center; border-radius:6px;
+  background:var(--panel-2); border:1px solid var(--line-soft);
+  font-size:13px; font-weight:600; color:var(--faint);
+}
+.alpha-grid .cell.done{background:var(--mint-dim); border-color:rgba(143,217,196,0.35); color:var(--mint);}
+.alpha-grid .cell.current{
+  background:var(--amber-dim); border-color:var(--amber); color:var(--amber);
+  box-shadow:0 0 0 2px var(--amber-dim);
+}
+.alpha-grid .cell.partial{border-color:var(--muted); color:var(--muted);}
+
+/* ==========================================================================
+   Practice mode
+   ========================================================================== */
+.practice-target{
+  background:var(--panel-2); border:1px solid var(--line); border-radius:var(--radius);
+  padding:20px; text-align:center;
+}
+.practice-target .k{font-size:11.5px; letter-spacing:0.06em; text-transform:uppercase; color:var(--muted);}
+.practice-target .ch{font-family:var(--font-display); font-size:88px; font-weight:600; color:var(--amber); line-height:1; margin-top:6px;}
+
+.attempt{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:12px 14px; border-radius:6px; background:var(--panel-2);
+  border:1px solid var(--line); transition:border-color .2s, background .2s;
+}
+.attempt .who{font-size:12px; color:var(--muted);}
+.attempt .res{font-family:var(--font-display); font-size:30px; font-weight:600; line-height:1; color:var(--faint);}
+.attempt.correct{background:var(--mint-dim); border-color:rgba(143,217,196,0.45);}
+.attempt.correct .res{color:var(--mint);}
+.attempt.close{background:var(--amber-dim); border-color:rgba(232,162,61,0.45);}
+.attempt.close .res{color:var(--amber);}
+.attempt.wrong{background:var(--red-dim); border-color:rgba(239,111,90,0.4);}
+.attempt.wrong .res{color:var(--red);}
+
+.stats{display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;}
+.stats div{background:var(--panel-2); padding:13px 10px; text-align:center;}
+.stats .n{font-family:var(--font-display); font-size:26px; font-weight:600; line-height:1.1;}
+.stats .n.mint{color:var(--mint);} .stats .n.amber{color:var(--amber);}
+.stats .k{font-size:11px; color:var(--muted); margin-top:3px; letter-spacing:0.04em; text-transform:uppercase;}
+
+.history{display:flex; gap:5px; flex-wrap:wrap;}
+.history i{
+  width:24px; height:24px; border-radius:5px; display:grid; place-items:center;
+  font-size:12px; font-weight:600; font-style:normal;
+  background:var(--panel-2); border:1px solid var(--line); color:var(--muted);
+}
+.history i.ok{background:var(--mint-dim); border-color:rgba(143,217,196,0.4); color:var(--mint);}
+.history i.no{background:var(--red-dim); border-color:rgba(239,111,90,0.4); color:var(--red);}
+
+/* ==========================================================================
+   Disambiguation sheet
+   Sits directly above the caption bar because the decision it asks for is
+   about the caption text — spatially attached to the thing being edited.
+   ========================================================================== */
+.sheet{
+  display:none; flex-shrink:0;
+  background:var(--panel); border-top:1px solid var(--amber);
+  box-shadow:0 -14px 34px rgba(0,0,0,0.42);
+}
+.sheet.show{display:block;}
+.sheet-inner{padding:16px 24px 18px; max-width:1180px;}
+.sheet-head{display:flex; align-items:center; gap:12px; flex-wrap:wrap;}
+.sheet-head .warn{
+  display:inline-flex; align-items:center; gap:7px;
+  font-size:12.5px; font-weight:600; color:var(--amber);
+}
+.sheet-head .warn .w{
+  width:17px; height:17px; border-radius:50%; background:var(--amber-dim);
+  border:1px solid var(--amber); display:grid; place-items:center;
+  font-size:11px; font-weight:700; color:var(--amber);
+}
+.sheet-head .why{font-size:12.5px; color:var(--muted);}
+
+.choice-row{display:flex; gap:10px; margin-top:13px; flex-wrap:wrap;}
+.choice{
+  flex:1 1 118px; max-width:190px; text-align:left; cursor:pointer;
+  background:var(--panel-2); border:1px solid var(--line);
+  border-radius:var(--radius); padding:12px 14px;
+  display:flex; flex-direction:column; gap:9px;
+  transition:border-color .15s, background .15s, transform .1s;
+}
+.choice:hover{border-color:var(--amber); background:var(--panel-3);}
+.choice:active{transform:translateY(1px);}
+.choice:focus-visible{outline:2px solid var(--amber); outline-offset:2px;}
+.choice .top{display:flex; align-items:baseline; justify-content:space-between; gap:8px;}
+.choice .ch{font-family:var(--font-display); font-size:38px; font-weight:600; line-height:0.95; color:var(--text);}
+.choice.best .ch{color:var(--amber);}
+.choice .pct{font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums;}
+.choice .bar{height:4px; background:var(--line); border-radius:2px; overflow:hidden;}
+.choice .bar i{display:block; height:100%; width:0%; background:var(--muted); border-radius:2px;}
+.choice.best .bar i{background:var(--amber);}
+.choice .rank{font-size:10.5px; letter-spacing:0.06em; text-transform:uppercase; color:var(--faint);}
+
+.sheet-foot{display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:14px; flex-wrap:wrap;}
+.sheet-foot .hint{max-width:640px;}
+
+/* ==========================================================================
+   Responsive
+   ========================================================================== */
+@media (max-width:900px){
+  main{flex-direction:column;}
+  .sidebar{border-top:1px solid var(--line);}
+  .stage img{max-height:44vh;}
+  .letter-stage .ch{font-size:64px;}
+  .caption-text{font-size:23px;}
+  .practice-target .ch{font-size:64px;}
+  .target-letter{font-size:60px;}
+  header{padding:12px 16px;}
+  .sidebar,.caption-bar,.sheet-inner{padding-left:16px; padding-right:16px;}
+  .choice{flex:1 1 96px;}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important; animation:none !important;}
+}
+</style>
+</head>
+<body>
+
+<!-- ==========================================================================
+     HEADER
+     ========================================================================== -->
+<header>
+  <div class="brand">
+    <h1>SignSpeak</h1>
+    <span class="sub">ASL fingerspelling, read aloud as text</span>
+  </div>
+
+  <div class="header-right">
+    <!-- Mode switch: Caption is the product's core task, the other two are
+         support modes, so it sits first and is the default. -->
+    <div class="modes" role="group" aria-label="Application mode">
+      <button type="button" data-mode="caption" aria-pressed="true"><span class="dot"></span>Caption</button>
+      <button type="button" data-mode="practice" aria-pressed="false"><span class="dot"></span>Practice</button>
+      <button type="button" data-mode="calibrate" aria-pressed="false"><span class="dot"></span>Calibrate</button>
+    </div>
+
+    <div class="live" id="liveIndicator"><i></i><span id="liveLabel">Connecting…</span></div>
+  </div>
+</header>
+
+<p class="notice" id="notice"></p>
+
+<!-- ==========================================================================
+     WORKSPACE
+     ========================================================================== -->
+<main>
+  <div class="stage">
+    <img id="feed" src="/video_feed" alt="Live camera feed showing the signing hand">
+    <div class="placeholder" id="placeholder" hidden>Waiting for the camera…</div>
+
+    <!-- Practice keeps the target visible over the feed -->
+    <div class="stage-badge" id="stageBadge">
+      <div>
+        <div class="k">Sign this</div>
+        <div class="v" id="badgeLetter">A</div>
+      </div>
+      <div style="width:1px; align-self:stretch; background:var(--line);"></div>
+      <div>
+        <div class="k">Attempt</div>
+        <div class="v" id="badgeAttempt" style="font-size:26px; color:var(--muted);">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ----------------------------------------------------------------------
+       SIDEBAR — contents swap per mode
+       ---------------------------------------------------------------------- -->
+  <aside class="sidebar">
+
+    <!-- ============ CAPTION MODE ============ -->
+    <section data-panel="caption" class="block" style="gap:22px;">
+      <div class="block">
+        <div class="block-head">
+          <span class="label">Recognized letter</span>
+          <span class="hint" id="holdState"></span>
+        </div>
+        <div class="letter-stage idle" id="letterStage">
+          <span class="ch" id="currentLetter">—</span>
+        </div>
+        <div class="conf-row">
+          <span class="pct" id="confidencePct">0%</span>
+          <div class="meter"><i id="confidenceBar"></i></div>
+        </div>
+      </div>
+
+      <div class="block">
+        <span class="label">Model candidates</span>
+        <div class="candidates" id="candidates">
+          <div class="cand lead"><span class="ch">—</span><span class="bar"><i></i></span><span class="pct">0%</span></div>
+          <div class="cand"><span class="ch">—</span><span class="bar"><i></i></span><span class="pct">0%</span></div>
+          <div class="cand"><span class="ch">—</span><span class="bar"><i></i></span><span class="pct">0%</span></div>
+        </div>
+        <p class="hint">The top three guesses, live. When the first two are close, SignSpeak asks instead of guessing.</p>
+      </div>
+
+      <div class="tips">
+        <p>Hold a letter steady to lock it into the caption. Move your hand out of frame briefly to insert a space.</p>
+        <p style="margin-top:9px;"><kbd>space</kbd> space &nbsp; <kbd>B</kbd> backspace &nbsp; <kbd>C</kbd> clear</p>
+      </div>
+    </section>
+
+    <!-- ============ PRACTICE MODE ============ -->
+    <section data-panel="practice" class="block" style="gap:20px;" hidden>
+      <div class="practice-target">
+        <div class="k">Sign this letter</div>
+        <div class="ch" id="practiceLetter">—</div>
+      </div>
+
+      <div class="block">
+        <span class="label">Your attempt</span>
+        <div class="attempt" id="attemptCard">
+          <div>
+            <div class="who" id="attemptWho">Not detected yet</div>
+            <div class="res" id="attemptRes">—</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="pct" id="attemptPct" style="font-size:12.5px; font-weight:600; color:var(--muted);">0%</div>
+            <div class="meter" style="width:92px; margin-top:7px;"><i id="attemptBar"></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div><div class="n mint" id="statCorrect">0</div><div class="k">Correct</div></div>
+        <div><div class="n amber" id="statStreak">0</div><div class="k">Streak</div></div>
+        <div><div class="n" id="statAccuracy">—</div><div class="k">Accuracy</div></div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">
+          <span class="label">This set</span>
+          <span class="hint" id="roundLabel">0 / 10</span>
+        </div>
+        <div class="history" id="history"></div>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="btn primary" id="practiceNext">Next letter</button>
+        <button type="button" class="btn ghost" id="practiceReset">Reset set</button>
+      </div>
+
+      <div class="tips">
+        <p>Hold the pose until it registers — practice uses the same hold rule as captioning, so what you train here is what you get there.</p>
+      </div>
+    </section>
+
+    <!-- ============ CALIBRATION MODE ============ -->
+    <section data-panel="calibrate" class="block" style="gap:20px;" hidden>
+      <div class="calib-summary">
+        <div class="ring" id="calibRing" style="position:relative;"><span id="calibRingText">0%</span></div>
+        <div>
+          <div class="label">Calibration</div>
+          <p class="hint" id="calibSummary" style="margin-top:3px;">Not started.</p>
+        </div>
+      </div>
+
+      <div class="block">
+        <span class="label">Show this letter</span>
+        <div class="target-letter" id="calibLetter">A</div>
+        <div class="sample-dots" id="sampleDots"></div>
+        <p class="hint" id="calibProgress" style="text-align:center; margin-top:11px;">0 of 20 samples captured</p>
+      </div>
+
+      <div class="block">
+        <span class="label">Alphabet</span>
+        <div class="alpha-grid" id="alphaGrid"></div>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="btn" id="calibRetry">Redo this letter</button>
+        <button type="button" class="btn ghost" id="calibReset">Reset all</button>
+      </div>
+
+      <div class="tips">
+        <p>Calibration records how <em>your</em> hand looks for each letter, so recognition adapts to you rather than the other way round. Twenty steady frames per letter is enough — you can redo any letter later.</p>
+      </div>
+    </section>
+
+  </aside>
+</main>
+
+<!-- ==========================================================================
+     DISAMBIGUATION SHEET — only appears when the model is genuinely unsure
+     ========================================================================== -->
+<section class="sheet" id="sheet" aria-live="polite">
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <span class="warn"><span class="w">!</span>Not sure</span>
+      <span class="why" id="sheetWhy">Two letters scored within 8% of each other. Pick the one you meant.</span>
+    </div>
+
+    <div class="choice-row" id="choiceRow"></div>
+
+    <div class="sheet-foot">
+      <p class="hint">Choosing a letter teaches SignSpeak your hand shape for next time. Press <kbd>Esc</kbd> to keep the higher-scoring guess, or <kbd>1</kbd>–<kbd>4</kbd> to pick by number.</p>
+      <div class="btn-row">
+        <button type="button" class="btn ghost" id="sheetSkip">Keep best guess</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==========================================================================
+     CAPTION BAR — persistent across all three modes
+     ========================================================================== -->
+<div class="caption-bar">
+  <span class="label">Caption</span>
+  <div class="caption-text" id="captionText"><span class="empty">Start signing…</span></div>
+
+  <div class="caption-foot">
+    <div class="controls">
+      <button type="button" class="btn" data-action="/space">Space</button>
+      <button type="button" class="btn" data-action="/backspace">Backspace</button>
+      <button type="button" class="btn primary" data-action="/clear">Clear</button>
+    </div>
+    <span class="hint" id="captionMeta"></span>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var els = {
+    letter: document.getElementById('currentLetter'),
+    stageLetter: document.getElementById('letterStage'),
+    pct: document.getElementById('confidencePct'),
+    bar: document.getElementById('confidenceBar'),
+    holdState: document.getElementById('holdState'),
+    live: document.getElementById('liveIndicator'),
+    liveLabel: document.getElementById('liveLabel'),
+    caption: document.getElementById('captionText'),
+    captionMeta: document.getElementById('captionMeta'),
+    notice: document.getElementById('notice'),
+    feed: document.getElementById('feed'),
+    placeholder: document.getElementById('placeholder'),
+
+    candidates: document.getElementById('candidates'),
+
+    badge: document.getElementById('stageBadge'),
+    badgeLetter: document.getElementById('badgeLetter'),
+    badgeAttempt: document.getElementById('badgeAttempt'),
+    practiceLetter: document.getElementById('practiceLetter'),
+    attemptCard: document.getElementById('attemptCard'),
+    attemptWho: document.getElementById('attemptWho'),
+    attemptRes: document.getElementById('attemptRes'),
+    attemptPct: document.getElementById('attemptPct'),
+    attemptBar: document.getElementById('attemptBar'),
+    statCorrect: document.getElementById('statCorrect'),
+    statStreak: document.getElementById('statStreak'),
+    statAccuracy: document.getElementById('statAccuracy'),
+    history: document.getElementById('history'),
+    roundLabel: document.getElementById('roundLabel'),
+
+    calibRing: document.getElementById('calibRing'),
+    calibRingText: document.getElementById('calibRingText'),
+    calibSummary: document.getElementById('calibSummary'),
+    calibLetter: document.getElementById('calibLetter'),
+    calibProgress: document.getElementById('calibProgress'),
+    sampleDots: document.getElementById('sampleDots'),
+    alphaGrid: document.getElementById('alphaGrid'),
+
+    sheet: document.getElementById('sheet'),
+    sheetWhy: document.getElementById('sheetWhy'),
+    choiceRow: document.getElementById('choiceRow'),
+    sheetSkip: document.getElementById('sheetSkip'),
+  };
+
+  var ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  var SAMPLES_PER_LETTER = 20;
+  var PRACTICE_SET = 10;
+  var AMBIGUOUS_GAP = 0.08;
+
+  var state = {
+    mode: 'caption',
+    calibrated: {},        // letter -> samples captured
+    calibIndex: 0,         // index into ALPHABET currently being recorded
+    samplesThisLetter: 0,
+    practice: { letter: null, correct: 0, streak: 0, attempts: 0, rounds: [], waiting: false },
+    ambiguous: null,       // { choices:[{letter,confidence}], } or null
+    clearArmed: false,
+  };
+
+  /* ---------------------------------------------------------------------
+     Utilities
+     --------------------------------------------------------------------- */
+  function $(id) { return document.getElementById(id); }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function pct(value) { return Math.round((Number(value) || 0) * 100) + '%'; }
+
+  function showNotice(message, tone) {
+    els.notice.textContent = message || '';
+    els.notice.className = 'notice' + (message ? ' show' : '') + (tone === 'info' ? ' info' : '');
+  }
+
+  function randomLetter(exclude) {
+    var pool = ALPHABET.filter(function (l) { return l !== exclude; });
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  async function api(path, body) {
+    var options = { method: body === undefined ? 'GET' : 'POST', cache: 'no-store' };
+    if (body !== undefined) {
+      options.headers = { 'Content-Type': 'application/json' };
+      options.body = JSON.stringify(body);
+    }
+    var res = await fetch(path, options);
+    if (!res.ok) throw new Error(path + ' -> ' + res.status);
+    return res.json();
+  }
+
+  /* ---------------------------------------------------------------------
+     Mode switching
+     --------------------------------------------------------------------- */
+  function setMode(mode) {
+    state.mode = mode;
+
+    document.querySelectorAll('.modes button').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode));
+    });
+    document.querySelectorAll('[data-panel]').forEach(function (panel) {
+      panel.hidden = panel.dataset.panel !== mode;
+    });
+
+    els.badge.classList.toggle('show', mode === 'practice');
+
+    if (mode === 'practice' && !state.practice.letter) {
+      state.practice.letter = randomLetter(null);
+      renderPractice();
+    }
+    if (mode === 'calibrate') renderCalibration();
+
+    // Modes are a backend concern too: calibration pauses caption typing.
+    api('/mode', { mode: mode, calibrated: Object.keys(state.calibrated) }).catch(function () {
+      showNotice('Heads-up: this page is the new interface, but the server has not been ' +
+                 'taught the /mode endpoint yet — captioning still works.', 'info');
+    });
+  }
+
+  document.querySelectorAll('.modes button').forEach(function (btn) {
+    btn.addEventListener('click', function () { setMode(btn.dataset.mode); });
+  });
+
+  /* ---------------------------------------------------------------------
+     Caption rendering
+     --------------------------------------------------------------------- */
+  function renderCaption(caption, preview) {
+    caption = caption || '';
+    preview = preview || '';
+    var html;
+    if (!caption && !preview) {
+      html = '<span class="empty">Start signing…</span>';
+    } else {
+      html = escapeHtml(caption);
+      if (preview) html += '<span class="preview">' + escapeHtml(preview) + '</span>';
+      html += '<span class="caret">▌</span>';
+    }
+    if (els.caption.dataset.rendered !== html) {
+      els.caption.innerHTML = html;
+      els.caption.dataset.rendered = html;
+    }
+    var words = caption.trim() ? caption.trim().split(/\s+/).length : 0;
+    els.captionMeta.textContent = caption.length + ' characters · ' + words +
+      (words === 1 ? ' word' : ' words');
+  }
+
+  /* ---------------------------------------------------------------------
+     Candidates readout (shared by caption + disambiguation)
+     --------------------------------------------------------------------- */
+  function renderCandidates(list) {
+    list = list || [];
+    if (!list.length) {
+      list = [{ letter: '', confidence: 0 }, { letter: '', confidence: 0 }, { letter: '', confidence: 0 }];
+    }
+    els.candidates.innerHTML = list.slice(0, 3).map(function (item, i) {
+      return '<div class="cand' + (i === 0 ? ' lead' : '') + '">' +
+        '<span class="ch">' + escapeHtml(item.letter || '—') + '</span>' +
+        '<span class="bar"><i style="width:' + pct(item.confidence) + '"></i></span>' +
+        '<span class="pct">' + pct(item.confidence) + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  /* ---------------------------------------------------------------------
+     Practice mode
+     --------------------------------------------------------------------- */
+  function renderPractice() {
+    var p = state.practice;
+    els.practiceLetter.textContent = p.letter || '—';
+    els.badgeLetter.textContent = p.letter || '—';
+
+    var attempts = p.attempts || 0;
+    els.statCorrect.textContent = p.correct;
+    els.statStreak.textContent = p.streak;
+    els.statAccuracy.textContent = attempts ? Math.round((p.correct / attempts) * 100) + '%' : '—';
+    els.roundLabel.textContent = p.rounds.length + ' / ' + PRACTICE_SET;
+
+    els.history.innerHTML = p.rounds.map(function (round) {
+      return '<i class="' + (round.ok ? 'ok' : 'no') + '" title="' +
+        escapeHtml(round.expected + ' → ' + round.got) + '">' +
+        escapeHtml(round.expected) + '</i>';
+    }).join('') || '<span class="hint">No attempts yet.</span>';
+  }
+
+  function renderAttempt(result) {
+    // result: null (nothing yet) | {ok, got, confidence, target}
+    els.attemptCard.className = 'attempt';
+    if (!result) {
+      els.attemptWho.textContent = 'Not detected yet';
+      els.attemptRes.textContent = '—';
+      els.attemptPct.textContent = '0%';
+      els.attemptBar.style.width = '0%';
+      els.badgeAttempt.textContent = '—';
+      return;
+    }
+
+    var target = state.practice.letter;
+    var ok = result.got === target;
+    var conf = Number(result.confidence) || 0;
+
+    if (ok) {
+      els.attemptCard.classList.add('correct');
+      els.attemptWho.textContent = 'Correct';
+      els.attemptRes.textContent = result.got;
+    } else if (state.ambiguousLetters && state.ambiguousLetters.indexOf(result.got) !== -1) {
+      els.attemptCard.classList.add('close');
+      els.attemptWho.textContent = 'Close — could be confused with the target';
+      els.attemptRes.textContent = result.got;
+    } else {
+      els.attemptCard.classList.add('wrong');
+      els.attemptWho.textContent = 'Read as (target was ' + target + ')';
+      els.attemptRes.textContent = result.got || '—';
+    }
+
+    els.attemptPct.textContent = pct(conf);
+    els.attemptBar.style.width = pct(conf);
+    els.badgeAttempt.textContent = result.got || '—';
+  }
+
+  function nextPracticeLetter() {
+    state.practice.letter = randomLetter(state.practice.letter);
+    state.practice.waiting = false;
+    renderAttempt(null);
+    renderPractice();
+  }
+
+  $('practiceNext').addEventListener('click', nextPracticeLetter);
+
+  $('practiceReset').addEventListener('click', function () {
+    state.practice.correct = 0;
+    state.practice.streak = 0;
+    state.practice.attempts = 0;
+    state.practice.rounds = [];
+    nextPracticeLetter();
+    api('/practice/reset', {}).catch(function () {});
+  });
+
+  /* ---------------------------------------------------------------------
+     Calibration mode
+     --------------------------------------------------------------------- */
+  function calibDoneCount() {
+    return Object.keys(state.calibrated).filter(function (l) {
+      return state.calibrated[l] >= SAMPLES_PER_LETTER;
+    }).length;
+  }
+
+  function renderCalibration() {
+    var done = calibDoneCount();
+    var complete = done >= ALPHABET.length;
+
+    var overall = Math.round((done / ALPHABET.length) * 100);
+    els.calibRing.style.setProperty('--pct', overall);
+    els.calibRingText.textContent = overall + '%';
+
+    els.calibSummary.textContent = complete
+      ? 'Complete — recognition is tuned to your hand.'
+      : done + ' of ' + ALPHABET.length + ' letters calibrated.';
+
+    if (complete) {
+      els.calibLetter.textContent = '✓';
+      els.calibLetter.style.color = 'var(--mint)';
+      els.calibProgress.textContent = 'All letters captured. You can redo any letter below.';
+      els.sampleDots.innerHTML = '';
+    } else {
+      var letter = ALPHABET[state.calibIndex] || 'A';
+      els.calibLetter.textContent = letter;
+      els.calibLetter.style.color = 'var(--amber)';
+      var have = state.samplesThisLetter;
+      els.calibProgress.textContent = have + ' of ' + SAMPLES_PER_LETTER + ' samples captured';
+      var dots = '';
+      for (var i = 0; i < SAMPLES_PER_LETTER; i++) {
+        dots += '<i class="' + (i < have ? 'on' : '') + '"></i>';
+      }
+      els.sampleDots.innerHTML = dots;
+    }
+
+    els.alphaGrid.innerHTML = ALPHABET.map(function (l, i) {
+      var count = state.calibrated[l] || 0;
+      var cls = '';
+      if (count >= SAMPLES_PER_LETTER) cls = 'done';
+      else if (count > 0) cls = 'partial';
+      if (!complete && i === state.calibIndex) cls = 'current';
+      return '<div class="cell ' + cls + '" title="' + l + ': ' + count + '/' +
+        SAMPLES_PER_LETTER + '">' + l + '</div>';
+    }).join('');
+  }
+
+  $('calibRetry').addEventListener('click', function () {
+    state.samplesThisLetter = 0;
+    if (state.calibIndex < ALPHABET.length) delete state.calibrated[ALPHABET[state.calibIndex]];
+    renderCalibration();
+  });
+
+  $('calibReset').addEventListener('click', function () {
+    state.calibrated = {};
+    state.calibIndex = 0;
+    state.samplesThisLetter = 0;
+    renderCalibration();
+    api('/calibrate/reset', {}).catch(function () {});
+  });
+
+  /* ---------------------------------------------------------------------
+     Disambiguation
+     --------------------------------------------------------------------- */
+  function openSheet(choices, why) {
+    state.ambiguous = { choices: choices };
+    state.ambiguousLetters = choices.map(function (c) { return c.letter; });
+
+    els.sheetWhy.textContent = why ||
+      'Two letters scored within ' + Math.round(AMBIGUOUS_GAP * 100) + '% of each other. Pick the one you meant.';
+
+    els.choiceRow.innerHTML = choices.map(function (choice, i) {
+      return '<button type="button" class="choice' + (i === 0 ? ' best' : '') + '" data-letter="' +
+        escapeHtml(choice.letter) + '">' +
+        '<span class="rank">' + (i === 0 ? 'Best guess' : 'Option ' + (i + 1)) + '</span>' +
+        '<span class="top">' +
+          '<span class="ch">' + escapeHtml(choice.letter) + '</span>' +
+          '<span class="pct">' + pct(choice.confidence) + '</span>' +
+        '</span>' +
+        '<span class="bar"><i style="width:' + pct(choice.confidence) + '"></i></span>' +
+      '</button>';
+    }).join('');
+
+    els.sheet.classList.add('show');
+  }
+
+  function closeSheet(letter) {
+    els.sheet.classList.remove('show');
+    var choices = state.ambiguous ? state.ambiguous.choices : [];
+    state.ambiguous = null;
+    state.ambiguousLetters = null;
+
+    if (letter) {
+      // A human decision is ground truth: send it as a confirmed letter.
+      api('/confirm', { letter: letter, choices: choices }).catch(function () {
+        showNotice('Could not send that choice — the server does not handle /confirm yet.', 'info');
+      });
+    }
+  }
+
+  els.choiceRow.addEventListener('click', function (event) {
+    var btn = event.target.closest('.choice');
+    if (btn) closeSheet(btn.dataset.letter);
+  });
+
+  els.sheetSkip.addEventListener('click', function () { closeSheet(null); });
+
+  document.addEventListener('keydown', function (event) {
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName);
+
+    if (state.ambiguous) {
+      if (event.key === 'Escape') { event.preventDefault(); closeSheet(null); return; }
+      var n = parseInt(event.key, 10);
+      if (!isNaN(n) && n >= 1 && n <= state.ambiguous.choices.length) {
+        event.preventDefault();
+        closeSheet(state.ambiguous.choices[n - 1].letter);
+        return;
+      }
+    }
+    if (typing) return;
+
+    if (event.key === ' ') { event.preventDefault(); sendAction('/space'); }
+    else if (event.key === 'Backspace' || event.key.toLowerCase() === 'b') { event.preventDefault(); sendAction('/backspace'); }
+    else if (event.key.toLowerCase() === 'c') { event.preventDefault(); sendAction('/clear'); }
+    else if (event.key === 'Escape') { event.preventDefault(); sendAction('/clear'); }
+  });
+
+  /* ---------------------------------------------------------------------
+     Caption actions
+     --------------------------------------------------------------------- */
+  async function sendAction(path) {
+    if (path === '/clear') {
+      // Clear is destructive; a second press confirms rather than a dialog.
+      if (!state.clearArmed) {
+        state.clearArmed = true;
+        showNotice('Press Clear again to erase the caption.', 'info');
+        setTimeout(function () {
+          state.clearArmed = false;
+          if (els.notice.textContent.indexOf('erase the caption') !== -1) showNotice('');
+        }, 3000);
+        return;
+      }
+      state.clearArmed = false;
+      showNotice('');
+    }
+    try {
+      var data = await api(path, {});
+      if (typeof data.caption === 'string') renderCaption(data.caption, '');
+    } catch (err) {
+      showNotice('Caption action failed: is the server running?');
+    }
+  }
+
+  document.querySelectorAll('.controls button[data-action]').forEach(function (btn) {
+    btn.addEventListener('click', function () { sendAction(btn.dataset.action); });
+  });
+
+  /* ---------------------------------------------------------------------
+     Polling — /state is the new endpoint; /status keeps the page alive
+     against the current server so the UI is never a dead mock.
+     --------------------------------------------------------------------- */
+  var failures = 0;
+  var feedBroken = false;
+  var usingFallback = false;
+
+  function normalise(data) {
+    // Accept either contract and produce the shape the UI renders.
+    var candidates = data.candidates;
+    if (!candidates && data.letter) {
+      candidates = [{ letter: data.letter, confidence: data.confidence }];
+    }
+    return {
+      caption: data.caption || '',
+      letter: data.letter || '',
+      confidence: Number(data.confidence) || 0,
+      handDetected: Boolean(data.hand_detected),
+      running: data.running !== false,
+      error: data.error || null,
+      candidates: candidates || [],
+      hold: data.hold || null,
+      ambiguous: data.ambiguous || null,
+      calibration: data.calibration || null,
+      practice: data.practice || null,
+    };
+  }
+
+  async function poll() {
+    var data;
+    try {
+      if (!usingFallback) {
+        try {
+          data = normalise(await api('/state'));
+        } catch (err) {
+          usingFallback = true;      // /state missing: fall back for this session
+          throw err;
+        }
+      } else {
+        data = normalise(await api('/status'));
+      }
+      failures = 0;
+    } catch (err) {
+      failures += 1;
+      if (failures >= 3) {
+        els.live.classList.remove('on');
+        els.live.classList.add('warn');
+        els.liveLabel.textContent = 'Disconnected';
+        showNotice('Lost contact with the recognition server. Is app.py still running?');
+        if (!feedBroken) {
+          feedBroken = true;
+          els.feed.hidden = true;
+          els.placeholder.hidden = false;
+          els.placeholder.textContent = 'Camera feed unavailable.';
+        }
+      }
+      return;
+    }
+
+    var confident = data.confidence >= 0.75;
+
+    /* --- header + camera state --- */
+    if (data.error) {
+      showNotice(data.error);
+    } else if (!data.running) {
+      showNotice('Camera is not running yet — make sure no other app is using it.');
+    } else if (usingFallback) {
+      showNotice('Showing live captioning. Practice and calibration need the extended ' +
+                 '/state endpoint on the server.', 'info');
+    } else {
+      showNotice('');
+    }
+
+    if (data.handDetected) {
+      els.live.classList.add('on');
+      els.live.classList.remove('warn');
+      els.liveLabel.textContent = 'Live';
+    } else {
+      els.live.classList.remove('on');
+      els.live.classList.toggle('warn', Boolean(data.error));
+      els.liveLabel.textContent = data.running ? 'No hand' : 'Offline';
+    }
+
+    /* --- caption mode --- */
+    if (state.mode === 'caption') {
+      els.letter.textContent = (confident && data.letter) ? data.letter : '—';
+      els.stageLetter.classList.toggle('idle', !(confident && data.letter));
+      els.pct.textContent = pct(data.confidence);
+      els.bar.style.width = pct(data.confidence);
+
+      if (data.hold && data.hold.needed) {
+        els.holdState.textContent = data.hold.count + ' / ' + data.hold.needed + ' to lock';
+      } else {
+        els.holdState.textContent = '';
+      }
+      renderCandidates(data.candidates);
+    }
+
+    /* --- practice mode --- */
+    if (state.mode === 'practice' && data.practice && typeof data.practice === 'object') {
+      var p = data.practice;
+      if (p.letter && p.letter !== state.practice.letter) {
+        state.practice.letter = p.letter;
+      }
+      if (typeof p.correct === 'number') state.practice.correct = p.correct;
+      if (typeof p.streak === 'number') state.practice.streak = p.streak;
+      if (typeof p.attempts === 'number') state.practice.attempts = p.attempts;
+      if (Array.isArray(p.rounds)) state.practice.rounds = p.rounds;
+      if (p.last) renderAttempt(p.last);
+    } else if (state.mode === 'practice') {
+      // No backend practice yet: judge the live prediction against the target.
+      if (data.letter && confident) renderAttempt({ got: data.letter, confidence: data.confidence });
+      renderPractice();
+    }
+
+    /* --- calibration mode --- */
+    if (state.mode === 'calibrate' && data.calibration && typeof data.calibration === 'object') {
+      state.calibrated = data.calibration.counts || state.calibrated;
+      state.calibIndex = typeof data.calibration.index === 'number'
+        ? data.calibration.index : state.calibIndex;
+      state.samplesThisLetter = data.calibration.samples || 0;
+      renderCalibration();
+    } else if (state.mode === 'calibrate') {
+      renderCalibration();
+    }
+
+    /* --- disambiguation --- */
+    if (data.ambiguous && data.ambiguous.choices && data.ambiguous.choices.length) {
+      if (!state.ambiguous) openSheet(data.ambiguous.choices, data.ambiguous.reason);
+    } else if (state.ambiguous && !data.ambiguous) {
+      closeSheet(null);
+    }
+
+    renderCaption(data.caption, confident && state.mode === 'caption' ? data.letter : '');
+  }
+
+  /* --- feed load/error --- */
+  els.feed.addEventListener('error', function () {
+    feedBroken = true;
+    els.feed.hidden = true;
+    els.placeholder.hidden = false;
+    els.placeholder.textContent = 'Camera feed unavailable.';
+  });
+  els.feed.addEventListener('load', function () {
+    feedBroken = false;
+    els.feed.hidden = false;
+    els.placeholder.hidden = true;
+  });
+
+  /* ---------------------------------------------------------------------
+     Boot
+     --------------------------------------------------------------------- */
+  function buildStaticBits() {    els.alphaGrid.innerHTML = ALPHABET.map(function (l) {
+      return '<div class="cell" title="' + l + ': 0/' + SAMPLES_PER_LETTER + '">' + l + '</div>';
+    }).join('');
+    renderCandidates([]);
+    renderPractice();
+    renderCalibration();
+    renderAttempt(null);
+    renderCaption('', '');
+  }
+
+  // Deep links: index.html?mode=practice opens straight into that screen.
+  function initialMode() {
+    var params = new URLSearchParams(location.search);
+    var wanted = params.get('mode');
+    if (wanted === 'sheet') return 'caption';
+    return ['caption', 'practice', 'calibrate'].indexOf(wanted) !== -1 ? wanted : 'caption';
+  }
+
+  /* ?demo=1 fills the screen with representative state so the interface can be
+     reviewed (or screenshotted) without a camera and without a trained model.
+     Only ever runs when explicitly asked for in the URL. */
+  function seedDemo() {
+    var params = new URLSearchParams(location.search);
+    var which = params.get('demo');
+    if (!which) return false;
+
+    showNotice('');
+    els.live.classList.add('on');
+    els.liveLabel.textContent = 'Live';
+
+    if (which === 'caption' || which === 'sheet') {
+      renderCaption('HELLO WORLD', which === 'sheet' ? '' : 'S');
+      renderCandidates([
+        { letter: 'S', confidence: 0.91 },
+        { letter: 'A', confidence: 0.04 },
+        { letter: 'E', confidence: 0.02 }
+      ]);
+      els.letter.textContent = 'S';
+      els.stageLetter.classList.remove('idle');
+      els.pct.textContent = '91%';
+      els.bar.style.width = '91%';
+      els.holdState.textContent = '7 / 10 to lock';
+    }
+
+    if (which === 'sheet') {
+      openSheet([
+        { letter: 'M', confidence: 0.47 },
+        { letter: 'N', confidence: 0.44 },
+        { letter: 'T', confidence: 0.05 },
+        { letter: 'S', confidence: 0.03 }
+      ], 'M and N scored within 3% of each other — a common confusion for these hand shapes.');
+    }
+
+    if (which === 'practice') {
+      // Set the letter last: entering practice mode picks a random target, so
+      // assigning it before that would be overwritten and the sidebar would
+      // disagree with the attempt card.
+      state.practice.correct = 7;
+      state.practice.streak = 4;
+      state.practice.attempts = 9;
+      state.practice.rounds = [
+        { ok: true, expected: 'A', got: 'A' }, { ok: true, expected: 'C', got: 'C' },
+        { ok: false, expected: 'D', got: 'O' }, { ok: true, expected: 'E', got: 'E' },
+        { ok: true, expected: 'F', got: 'F' }, { ok: true, expected: 'G', got: 'G' },
+        { ok: false, expected: 'H', got: 'N' }, { ok: true, expected: 'I', got: 'I' },
+        { ok: true, expected: 'K', got: 'K' }
+      ];
+      state.practice.letter = 'B';
+      // Sidebar last: renderPractice reads the letter and the round history.
+      renderPractice();
+      renderAttempt({ got: 'B', confidence: 0.88 });
+    }
+
+    if (which === 'calibrate') {
+      var counts = {};
+      'ABCDEFGHIJKLMNOP'.split('').forEach(function (l) { counts[l] = 20; });
+      state.calibrated = counts;
+      state.calibIndex = 16;
+      state.samplesThisLetter = 13;
+      renderCalibration();
+    }
+
+    return true;
+  }
+
+  buildStaticBits();
+  setMode(initialMode());
+  var demoing = seedDemo();
+  if (!demoing) {
+    setInterval(poll, 300);
+    poll();
+  }
+
+  // Small debug handle. Lets tests and screenshots drive the view without a
+  // camera or a backend; harmless in normal use.
+  window.SignSpeak = {
+    setMode: setMode,
+    openSheet: openSheet,
+    closeSheet: closeSheet,
+    renderAttempt: renderAttempt,
+    renderCandidates: renderCandidates,
+    renderCaption: renderCaption,
+    renderCalibration: renderCalibration,
+    state: state,
+    els: els,
+  };
+})();
+</script>
+
+</body>
+</html>

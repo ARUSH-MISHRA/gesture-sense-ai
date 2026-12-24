@@ -1,0 +1,25 @@
+# SignSpeak - ASL fingerspelling recognition
+# Python 3.11 (Windows). Install inside an activated virtual environment:
+#   pip install -r requirements.txt
+#   pip install numpy==1.26.4 ml-dtypes==0.3.1 --force-reinstall --no-deps
+#   pip check
+# Do NOT install jax or jaxlib (they require ml-dtypes >= 0.5 and conflict with TensorFlow).
+
+# Core ML / vision (pinned: these versions are known to work together)
+tensorflow==2.16.1
+mediapipe==0.10.14
+opencv-python==4.10.0.84
+numpy==1.26.4
+ml-dtypes==0.3.1
+
+# Web app
+flask
+
+# Training notebook / evaluation
+scikit-learn
+pandas
+matplotlib
+
+# Optional: only needed to run the training notebook in Jupyter
+# ipykernel
+# jupyterlab

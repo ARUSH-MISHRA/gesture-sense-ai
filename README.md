@@ -1,2 +1,65 @@
-# gesture-sense-ai
-AI-powered real-time sign language recognition and conversion using computer vision and machine learning.
+# Gesture Sense
+
+Live American Sign Language (ASL) fingerspelling recognition in the browser. The app reads hand signs from a webcam, predicts the letter with a CNN, and builds the letters into a caption. The app's interface is titled "SignSpeak".
+
+## Features
+
+- Live webcam feed with the predicted letter and its confidence
+- 27 classes: the letters A to Z, plus "love"
+- Caption with Space, Backspace and Clear controls
+- Replay mode that uses dataset photos when no camera is available
+- Automatic reconnection if the camera is lost
+
+## Built with
+
+Python, TensorFlow/Keras, MediaPipe, OpenCV, Flask, HTML/CSS/JavaScript
+
+## Setup
+
+Requires Python 3.11. Developed on Windows.
+
+```
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+pip install numpy==1.26.4 ml-dtypes==0.3.1 --force-reinstall --no-deps
+```
+
+## Run
+
+```
+python app.py
+```
+
+Then open http://127.0.0.1:5000
+
+| Option | What it does |
+| --- | --- |
+| `--camera 1` | Use a different camera |
+| `--images` | Replay dataset photos instead of using a camera |
+| `--letters ABC` | With `--images`, replay only these letters |
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `app.py` | Flask server and camera thread |
+| `asl_inference.py` | Hand detection, prediction and smoothing |
+| `templates/index.html` | Web interface |
+| `asl_realphoto_cnn.h5` | Trained CNN model |
+| `realphoto_labels.json` | Class labels |
+| `CNN_test.ipynb` | Model training |
+| `Test_CNN.ipynb` | Model evaluation |
+
+## Dataset
+
+The American Hand Signs Dataset is not included because of its size. Replay mode and the notebooks expect the images here:
+
+```
+American Hand Signs Dataset/American Hand Signs Dataset/Data/<LETTER>/
+```
+
+## Known limitations
+
+- J and Z involve movement in ASL, but the model classifies single images.
+- The Practice and Calibrate tabs are unfinished: scoring and calibration still need server support.

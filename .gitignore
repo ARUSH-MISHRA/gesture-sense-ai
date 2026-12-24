@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Virtual environments
+venv/
+.venv/
+asl_env/
+pyvenv.cfg
+
+# Datasets (too large, download separately)
+American Hand Signs Dataset/
+American Hand Signs Dataset.zip
+ASL_Data/
+sign_mnist*
+
+# Secrets and system files
+.env
+.DS_Store
+Thumbs.db
+desktop.ini
