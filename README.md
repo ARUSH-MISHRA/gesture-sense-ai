@@ -1,5 +1,9 @@
 # Gesture Sense
 
+## 📘 [Start here: Setup Guide (PDF)](Setup_Guide.pdf)
+
+New to this project? The guide shows how to run it on your laptop, step by step. Download it to use the tick boxes.
+
 Live American Sign Language (ASL) fingerspelling recognition in the browser. The app reads hand signs from a webcam, predicts the letter with a CNN, and builds the letters into a caption. The app's interface is titled "SignSpeak".
 
 ## Features
@@ -16,13 +20,12 @@ Python, TensorFlow/Keras, MediaPipe, OpenCV, Flask, HTML/CSS/JavaScript
 
 ## Setup
 
-Requires Python 3.11. Developed on Windows.
+Requires Windows and Python 3.11 (newer versions such as 3.13 will not work). In the project folder, run:
 
 ```
-python -m venv venv
-venv\Scripts\activate
+py -3.11 -m venv %USERPROFILE%\asl_venv
+%USERPROFILE%\asl_venv\Scripts\activate
 pip install -r requirements.txt
-pip install numpy==1.26.4 ml-dtypes==0.3.1 --force-reinstall --no-deps
 ```
 
 ## Run
