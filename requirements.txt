@@ -7,7 +7,7 @@
 
 # Core ML / vision (pinned: these versions are known to work together)
 tensorflow==2.16.1
-mediapipe==0.10.14
+mediapipe==0.10.21
 opencv-python==4.10.0.84
 numpy==1.26.4
 ml-dtypes==0.3.1
